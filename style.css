@@ -58,7 +58,7 @@ input:focus,textarea:focus{border-color:#666}
 .bub.gone .txt{color:#8a8a8a;font-style:italic;font-size:.85rem}
 .typing{padding:0 16px 4px;font-size:.75rem;color:#8a8a8a;min-height:18px;flex:none}
 .composer{flex:none;display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #1c1c1c;background:#000}
-.composer textarea{resize:none;max-height:120px;min-height:46px;padding:12px 14px;border-radius:22px;line-height:1.4;background:#111}
+.composer textarea{resize:none;max-height:120px;min-height:46px;padding:12px 14px;border-radius:22px;line-height:1.4;background:#111;flex:1 1 auto;width:auto;min-width:0}
 .cbtn{width:46px;height:46px;border-radius:50%;background:#151515;border:1px solid #262626;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex:none}
 .cbtn.send{background:#fff;color:#000;border-color:#fff}
 .cbtn.rec{background:#ff4d4d;border-color:#ff4d4d}
