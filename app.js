@@ -3,6 +3,7 @@
   var U = window.CFG.url, K = window.CFG.key;
   var LS = 'lamma.v1';
   var SITE = 'https://el-harefa.vercel.app/';
+  var VAPID = 'BMrNfh0XFCYrwkS77d3VMjGFVc1cAxo8QpS0FbfUbS4lmkQlGnGvgOngv7to_Q08OThwBOwcxRp9zFk0_rboHmE';
   var app = document.getElementById('app');
   var sheetWrap = document.getElementById('sheet');
   var sheetBody = document.getElementById('sheet-body');
@@ -272,13 +273,13 @@ w.appendChild(logo);
     replyBar.hidden = true;
 
     var comp = el('div', 'composer');
-    var attach = el('button', 'cbtn', '📷');
+    var attach = el('button', 'cbtn'); attach.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.6"/><path d="M8.5 7l1.4-2.5h4.2L15.5 7"/></svg>';
     input = el('textarea');
     input.placeholder = 'اكتب رسالة';
     input.rows = 1;
     input.maxLength = 4000;
-    micBtn = el('button', 'cbtn', '🎤');
-    sendBtn = el('button', 'cbtn send', '➤');
+    micBtn = el('button', 'cbtn'); micBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>';
+    sendBtn = el('button', 'cbtn send'); sendBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3.4 11.2 20 3.5c.7-.3 1.4.4 1.1 1.1l-7.7 16.6c-.3.7-1.4.6-1.6-.1l-1.6-6-6-1.6c-.8-.2-.8-1.3-.8-1.3z"/></svg>';
     sendBtn.hidden = true;
     comp.appendChild(attach); comp.appendChild(input); comp.appendChild(micBtn); comp.appendChild(sendBtn);
 
@@ -309,6 +310,7 @@ w.appendChild(logo);
 
     S.msgs = {}; S.lastId = 0; S.lastDay = null;
     updateHeader();
+    try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); } catch (e) {}
   }
 
   function nearBottom() {
@@ -458,7 +460,7 @@ w.appendChild(logo);
   }
 
   function post(args) {
-    return rpc('lamma_send', args).then(function (m) { addMsg(m); }).catch(function (e) { toast(e.message); });
+    return rpc('lamma_send', args).then(function (m) { addMsg(m); notifyServer(m); }).catch(function (e) { toast(e.message); });
   }
 
   function pickPhoto() {
@@ -520,7 +522,7 @@ w.appendChild(logo);
         stream.getTracks().forEach(function (t) { t.stop(); });
         clearInterval(S.recTimer);
         micBtn.classList.remove('rec');
-        micBtn.textContent = '🎤';
+        micBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>';
         var secs = (Date.now() - S.recT0) / 1000;
         if (secs < 1) { toast('التسجيل قصير'); return; }
         var blob = new Blob(S.chunks, { type: mime || 'audio/webm' });
@@ -591,6 +593,7 @@ w.appendChild(logo);
     sheetHead(S.room ? S.room.group : '');
     sheetRow('🔗 كود الدعوة', S.room ? S.room.code : '', function () { closeSheet(); inviteSheet(); });
     sheetRow('👥 الأعضاء', S.members.length + ' أفراد', function () { closeSheet(); membersSheet(); });
+    sheetRow('🔔 الإشعارات', notifState(), function () { closeSheet(); notifSheet(); });
     if (S.me && S.me.is_admin) sheetRow('🔑 لوحة الأدمن', 'بكلمة السر بتاعتك', function () { closeSheet(); askAdmin(); });
     sheetRow('🚪 خروج من الجروب', null, function () { closeSheet(); leaveSheet(); }, 'danger');
     sheetWrap.hidden = false;
@@ -620,14 +623,27 @@ w.appendChild(logo);
     clear(sheetBody);
     sheetHead('الأعضاء (' + S.members.length + ')');
     S.members.forEach(function (m) {
-      var sub = (m.typing ? 'بيكتب…' : 'آخر ظهور ' + seenText(m.last_seen)) + (m.is_admin ? ' · أدمن' : '');
-      if (S.me && S.me.is_admin && !m.is_admin) {
-        var row = sheetRow(m.name, sub, function () { askAdmin(function () { removeMember(m); }); });
-        row.appendChild(el('span', 'badge', 'شيل'));
+      var mine = S.me && m.id === S.me.id;
+      var sub = (m.typing ? 'بيكتب…' : 'آخر ظهور ' + seenText(m.last_seen)) + (m.is_owner ? ' · المالك' : (m.is_admin ? ' · أدمن' : ''));
+      if (S.me && S.me.is_admin && !mine && !m.is_owner) {
+        var row = sheetRow(m.name, sub, function () { memberActions(m); });
+        row.appendChild(el('span', 'badge', m.is_admin ? 'أدمن' : 'شيل'));
       } else {
         sheetRow(m.name, sub, function () {});
       }
     });
+    sheetWrap.hidden = false;
+  }
+
+  function memberActions(m) {
+    clear(sheetBody);
+    sheetHead(m.name);
+    if (!(S.me && S.me.is_owner === false)) {
+      sheetRow(m.is_admin ? '⬇️ شيل الأدمن' : '⬆️ خلي عضو أدمن', m.is_admin ? 'يرجع عضو عادي' : 'يقدر يشيل أعضاء ويغيّر اسم الجروب', function () {
+        admin(m.is_admin ? 'demote' : 'promote', m.id).then(function () { closeSheet(); toast('تم'); }).catch(function (e) { toast(e.message); });
+      });
+    }
+    sheetRow('🗑️ شيله من الجروب', null, function () { removeMember(m); }, 'danger');
     sheetWrap.hidden = false;
   }
 
@@ -648,8 +664,9 @@ w.appendChild(logo);
   }
 
   function askAdmin(then) {
+    if (S.me && S.me.is_owner === false) { if (then) then(); else adminPanel(); return; }
     if (S.adminPass) { if (then) then(); else adminPanel(); return; }
-    sheetInput('كلمة السر بتاعتك', { password: true, placeholder: 'كلمة سر الأدمن', ok: 'دخول' }, function (v) {
+    sheetInput('كلمة السر بتاعتك', { password: true, placeholder: 'كلمة سر المالك', ok: 'دخول' }, function (v) {
       S.adminPass = v;
       closeSheet();
       if (then) then(); else adminPanel();
@@ -657,7 +674,7 @@ w.appendChild(logo);
   }
 
   function admin(action, target) {
-    return rpc('lamma_admin', { p_token: S.token, p_pass: S.adminPass, p_action: action, p_target: target == null ? null : String(target) })
+    return rpc('lamma_admin', { p_token: S.token, p_pass: S.adminPass || '', p_action: action, p_target: target == null ? null : String(target) })
       .catch(function (e) {
         if (/كلمة السر/.test(e.message)) S.adminPass = null;
         throw e;
@@ -665,13 +682,16 @@ w.appendChild(logo);
   }
 
   function adminPanel() {
+    var owner = !(S.me && S.me.is_owner === false);
     clear(sheetBody);
-    sheetHead('لوحة الأدمن');
-    sheetRow(S.room && S.room.locked ? '🔓 افتح الجروب' : '🔒 اقفل الجروب', S.room && S.room.locked ? 'محدش يقدر يدخل دلوقتي' : 'مفتوح لدخول لحد ١٠', function () {
-      admin(S.room && S.room.locked ? 'unlock' : 'lock').then(function () { closeSheet(); toast('تم'); }).catch(function (e) { toast(e.message); });
-    });
-    sheetRow('👥 شيل عضو', null, function () { membersSheet(); });
-    sheetRow('🔢 عدد الأفراد المسموح', S.room ? ('دلوقتي ' + S.room.max) : '', function () {
+    sheetHead(owner ? 'لوحة الأدمن (المالك)' : 'لوحة الأدمن');
+    if (owner) {
+      sheetRow(S.room && S.room.locked ? '🔓 افتح الجروب' : '🔒 اقفل الجروب', S.room && S.room.locked ? 'محدش يقدر يدخل دلوقتي' : 'مفتوح لدخول لحد ١٠', function () {
+        admin(S.room && S.room.locked ? 'unlock' : 'lock').then(function () { closeSheet(); toast('تم'); }).catch(function (e) { toast(e.message); });
+      });
+    }
+    sheetRow('👥 الأعضاء والأدمنة', null, function () { membersSheet(); });
+    if (owner) sheetRow('🔢 عدد الأفراد المسموح', S.room ? ('دلوقتي ' + S.room.max) : '', function () {
       sheetInput('أقصى عدد في الجروب', { value: S.room ? String(S.room.max) : '20', ok: 'حفظ', max: 3 }, function (v) {
         return admin('max', v.replace(/[^0-9]/g, '')).then(function (d) { closeSheet(); if (S.room) S.room.max = d.max; toast('بقى ' + d.max); });
       });
@@ -681,7 +701,7 @@ w.appendChild(logo);
         return admin('rename', v).then(function () { closeSheet(); toast('اتغير'); });
       });
     });
-    sheetRow('🔑 غيّر كلمة السر', null, function () {
+    if (owner) sheetRow('🔑 غيّر كلمة السر', null, function () {
       sheetInput('كلمة السر الجديدة', { password: true, ok: 'حفظ' }, function (v) {
         return admin('chpass', v).then(function () { S.adminPass = v; closeSheet(); toast('اتغيرت'); });
       });
@@ -689,7 +709,7 @@ w.appendChild(logo);
     sheetRow('🔄 كود دعوة جديد', 'الكود القديم يبقى مش شغال', function () {
       admin('newcode').then(function (d) { closeSheet(); if (S.room) S.room.code = d.code; inviteSheet(); }).catch(function (e) { toast(e.message); });
     });
-    sheetRow('🧹 امسح كل الرسائل', 'مش هترجع تاني', function () {
+    if (owner) sheetRow('🧹 امسح كل الرسائل', 'مش هترجع تاني', function () {
       admin('clear').then(function () { closeSheet(); toast('اتمسحت'); }).catch(function (e) { toast(e.message); });
     }, 'danger');
     sheetWrap.hidden = false;
@@ -726,6 +746,75 @@ w.appendChild(logo);
     ta.select();
     try { document.execCommand('copy'); toast('اتنسخ'); } catch (e) { toast('مش قادر ينسخ'); }
     document.body.removeChild(ta);
+  }
+
+  function b64ToU8(base64) {
+    var pad = '='.repeat((4 - base64.length % 4) % 4);
+    var b = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    var arr = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) arr[i] = b.charCodeAt(i);
+    return arr;
+  }
+  function pushSupported() {
+    return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  }
+  function isWebView() { return /; wv\)/.test(navigator.userAgent); }
+  function notifState() {
+    if (isWebView()) return 'مش شغالة جوه التطبيق — من كروم';
+    if (!pushSupported()) return 'المتصفح مش بيدعمها';
+    if (Notification.permission !== 'granted') return 'مقفولة';
+    return navigator.serviceWorker && navigator.serviceWorker.controller ? 'مفعّلة' : 'هتفضل شغالة بعد إذنك';
+  }
+  function notifSheet() {
+    clear(sheetBody);
+    sheetHead('الإشعارات');
+    var b = el('div', 'body');
+    if (isWebView()) {
+      b.appendChild(el('div', 'hint', 'الإشعارات مش بتشتغل جوه تطبيق الأندرويد. افتح نفس اللينك في كروم، واعمل «إضافة إلى الشاشة الرئيسية»، ووافق على الإشعارات — وهتوصلك الرسايل والتطبيق مقفول.'));
+    } else if (!pushSupported()) {
+      b.appendChild(el('div', 'hint', 'المتصفح ده مش بيدعم الإشعارات. جرّب كروم على الأندرويد.'));
+    } else {
+      var granted = Notification.permission === 'granted';
+      b.appendChild(el('div', 'hint', granted ? 'الإشعارات مفعّلة على الجهاز ده.' : 'فعّل الإشعارات عشان تعرف بالرسايل الجديدة والتطبيق مقفول.'));
+      var btn = el('button', 'btn', granted ? 'اقفل الإشعارات' : 'فعّل الإشعارات');
+      btn.style.marginTop = '14px';
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        (granted ? disablePush() : enablePush()).then(function () { closeSheet(); }).catch(function (e) { btn.disabled = false; toast(e.message || 'حصلت مشكلة'); });
+      });
+      b.appendChild(btn);
+    }
+    sheetBody.appendChild(b);
+    sheetWrap.hidden = false;
+  }
+  function enablePush() {
+    if (!pushSupported()) return Promise.reject(new Error('الإشعارات مش مدعومة هنا'));
+    return navigator.serviceWorker.register('sw.js').then(function () {
+      return Notification.requestPermission();
+    }).then(function (perm) {
+      if (perm !== 'granted') throw new Error('لازم تسمح بالإشعارات');
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (ex) {
+        return ex || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID) });
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return rpc('lamma_sub', { p_token: S.token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    }).then(function () { toast('الإشعارات اتفعّلت'); });
+  }
+  function disablePush() {
+    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (!sub) return null;
+      var ep = sub.endpoint;
+      return rpc('lamma_unsub', { p_token: S.token, p_endpoint: ep }).catch(function () {}).then(function () { return sub.unsubscribe(); });
+    }).then(function () { toast('الإشعارات اتقفلت'); });
+  }
+  function notifyServer(m) {
+    if (!m || !m.id) return;
+    try {
+      fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: S.token, id: Number(m.id) }) }).catch(function () {});
+    } catch (e) {}
   }
 
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.token) tick(); });
