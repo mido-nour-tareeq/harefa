@@ -101,8 +101,16 @@
     clear(app);
     var w = el('div', 'welcome');
     var logo = el('div', 'logo');
-    logo.innerHTML = '<svg viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#000"/><path d="M118 150h276a34 34 0 0 1 34 34v128a34 34 0 0 1-34 34H246l-70 58a10 10 0 0 1-16-8v-50h-42a34 34 0 0 1-34-34V184a34 34 0 0 1 34-34z" fill="#fff"/><circle cx="196" cy="248" r="18" fill="#000"/><circle cx="256" cy="248" r="18" fill="#000"/><circle cx="316" cy="248" r="18" fill="#000"/></svg>';
-    w.appendChild(logo);
+    logo.style.background = 'none';
+    logo.style.padding = '0';
+    var lg = el('img');
+    lg.src = 'icon-192.png';
+    lg.alt = '';
+    lg.style.width = '100%';
+    lg.style.height = '100%';
+    lg.style.borderRadius = '26px';
+    logo.appendChild(lg);
+w.appendChild(logo);
     w.appendChild(el('h1', null, 'الحريفة'));
     w.appendChild(el('p', null, 'جروب خاص ليك ولصحابك. لحد ٢٠ فرد، ومحدش يدخل غير بكود الجروب.'));
     var a = el('div', 'actions');
